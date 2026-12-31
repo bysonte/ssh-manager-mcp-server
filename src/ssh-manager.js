@@ -12,6 +12,10 @@ import { logger } from './logger.js';
 // toward "alive" — a false positive merely lets the next real command
 // reconnect, whereas a false negative needlessly tears down a healthy pooled
 // connection.
+function shellArg(value) {
+  return `'${String(value).replace(/'/g, '\'\\\'\'')}'`;
+}
+
 export function isPingAlive(stdout) {
   const normalized = (stdout || '')
     .replace(/[\r\n]+/g, ' ')
@@ -144,7 +148,7 @@ class SSHManager {
     }
 
     const { timeout = 60000, cwd, rawCommand = false } = options;
-    const fullCommand = (cwd && !rawCommand) ? `cd ${cwd} && ${command}` : command;
+    const fullCommand = (cwd && !rawCommand) ? `cd ${shellArg(cwd)} && ${command}` : command;
 
     return new Promise((resolve, reject) => {
       let stdout = '';
@@ -241,7 +245,7 @@ class SSHManager {
     }
 
     const { cwd, onStdout, onStderr } = options;
-    const fullCommand = cwd ? `cd ${cwd} && ${command}` : command;
+    const fullCommand = cwd ? `cd ${shellArg(cwd)} && ${command}` : command;
 
     return new Promise((resolve, reject) => {
       this.client.exec(fullCommand, (err, stream) => {
@@ -252,11 +256,15 @@ class SSHManager {
 
         let stdout = '';
         let stderr = '';
+        let stdoutTruncated = false;
+        let stderrTruncated = false;
 
         stream.on('close', (code, signal) => {
           resolve({
-            stdout,
-            stderr,
+            stdout: stdout + (stdoutTruncated ? '\n\n... [output truncated]' : ''),
+            stderr: stderr + (stderrTruncated ? '\n\n... [output truncated]' : ''),
+            stdoutTruncated,
+            stderrTruncated,
             code: code || 0,
             signal,
             stream
@@ -265,13 +273,19 @@ class SSHManager {
 
         stream.on('data', (data) => {
           const chunk = data.toString();
-          stdout += chunk;
+          if (stdout.length < OUTPUT_LIMITS.MAX_OUTPUT_LENGTH) {
+            stdout += chunk.slice(0, OUTPUT_LIMITS.MAX_OUTPUT_LENGTH - stdout.length);
+          }
+          stdoutTruncated ||= chunk.length + stdout.length > OUTPUT_LIMITS.MAX_OUTPUT_LENGTH;
           if (onStdout) onStdout(chunk);
         });
 
         stream.stderr.on('data', (data) => {
           const chunk = data.toString();
-          stderr += chunk;
+          if (stderr.length < OUTPUT_LIMITS.MAX_OUTPUT_LENGTH) {
+            stderr += chunk.slice(0, OUTPUT_LIMITS.MAX_OUTPUT_LENGTH - stderr.length);
+          }
+          stderrTruncated ||= chunk.length + stderr.length > OUTPUT_LIMITS.MAX_OUTPUT_LENGTH;
           if (onStderr) onStderr(chunk);
         });
 

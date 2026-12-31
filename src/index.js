@@ -989,14 +989,14 @@ registerToolConditional(
       // Different options based on authentication method
       if (serverConfig.keyPath) {
         sshOptions.push('-o BatchMode=yes');           // No password prompts
-        sshOptions.push('-o StrictHostKeyChecking=accept-new'); // Accept new keys, reject changed ones
+        sshOptions.push('-o StrictHostKeyChecking=yes'); // Require verified host key
         sshOptions.push('-o ConnectTimeout=20');        // Connection timeout
 
         const keyPath = serverConfig.keyPath.replace('~', os.homedir());
         sshOptions.push(`-i ${keyPath}`);
       } else {
         // With sshpass, we don't use BatchMode
-        sshOptions.push('-o StrictHostKeyChecking=accept-new'); // Accept new keys, reject changed ones
+        sshOptions.push('-o StrictHostKeyChecking=yes'); // Require verified host key
         sshOptions.push('-o ConnectTimeout=20');
       }
 
@@ -1028,10 +1028,10 @@ registerToolConditional(
         let processEnv = { ...process.env };
 
         if (serverConfig.password) {
-          // Use sshpass for password authentication
+          // Pass password via SSHPASS env var (-e) instead of CLI arg (-p)
+          processEnv.SSHPASS = serverConfig.password;
           rsyncCommand = 'sshpass';
-          rsyncArgs.push('-p', serverConfig.password);
-          rsyncArgs.push('rsync');
+          rsyncArgs.push('-e', 'rsync');
 
           // Add rsync options
           rsyncOptions.forEach(opt => rsyncArgs.push(opt));

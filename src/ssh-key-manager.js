@@ -1,4 +1,4 @@
-import { execSync, spawn } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -244,8 +244,8 @@ export function removeHostKey(host, port = 22) {
   try {
     const hostEntry = port === 22 ? host : `[${host}]:${port}`;
 
-    // Use ssh-keygen to remove the host
-    execSync(`ssh-keygen -R "${hostEntry}"`, { stdio: 'ignore' });
+    // Use ssh-keygen without a shell to avoid command injection
+    execFileSync('ssh-keygen', ['-R', hostEntry], { stdio: 'ignore' });
 
     logger.info('Host key removed', { host, port });
     return true;
